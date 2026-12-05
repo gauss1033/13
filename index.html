@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merge the Colonies</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a loud, cheerful arcade toy with a road-trip spirit.
+   IDEA: a souvenir jar you drop states into; two of a kind fuse into the next bigger state.
+   PICTURE: the jar itself, framed in navy, full of colony silhouettes, each wearing its flag that tumble and stack.
+   COLOUR and TYPE: flag red band, navy jar, bright state colours; Archivo condensed, like highway signs.
+   LAYOUT: red band with title, score and next piece; the jar; the size ladder from Rhode Island to Massachusetts. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0f1220);--ink:light-dark(#141a2e,#eef0f8);--mute:light-dark(#5b6178,#a6abc2);
+ --red:#b22234;--navy:light-dark(#0b2a6b,#0a1a45);--jar:light-dark(#fdf3dc,#1b2236);--line:light-dark(#e6e8ef,#262c44)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo",system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--red);color:#fff;padding:20px max(5vw,16px) 18px;border-bottom:6px solid var(--navy)}
+.top .in{max-width:640px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(34px,7vw,48px);line-height:1.05;font-weight:900;font-stretch:72%}
+h1 small{display:block;font-size:16px;font-weight:600;font-stretch:100%;line-height:1.3;margin-top:4px;opacity:.92}
+.stats{display:flex;gap:8px;align-items:stretch}
+.sc{background:rgba(255,255,255,.16);border-radius:10px;padding:6px 12px;text-align:center;min-width:70px}
+.sc b{display:block;font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+.sc span{font-size:13px;opacity:.9}
+#next{display:block;width:40px;height:40px;margin:0 auto}
+main{max-width:640px;margin:0 auto;padding:18px max(4vw,12px) 48px}
+.bar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.bar p{margin:0;color:var(--mute);font-size:14px}
+.seg{display:flex;gap:2px;background:var(--line);border-radius:12px;padding:3px}
+.seg button{background:transparent;color:var(--ink);min-height:40px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.btns{display:flex;gap:8px}
+button.alt{background:var(--navy)}
+button:disabled{opacity:.45;cursor:default}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;margin:0 0 10px;color:var(--mute);font-size:14px}
+.status b{color:var(--ink)}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;background:var(--red);color:#fff}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{position:relative;width:min(100%,calc((100svh - 24px)*540/740));margin:0 auto}
+#cv{display:block;width:100%;aspect-ratio:540/740;border-radius:16px;background:var(--navy);touch-action:none;cursor:crosshair}
+.over{position:absolute;inset:0;border-radius:16px;display:none;place-content:center;text-align:center;gap:10px;padding:24px;background:color-mix(in srgb,var(--bg) 84%,transparent)}
+.over.on{display:grid}
+.over h2{margin:0;font-size:40px;line-height:1.05;font-weight:900;font-stretch:72%}
+.over p{margin:0 0 6px;color:var(--mute)}
+.load{position:absolute;inset:0;display:grid;place-content:center;padding:24px;text-align:center;color:#fff;font-weight:700}
+h3{font-size:26px;line-height:1.1;font-weight:900;font-stretch:72%;margin:36px 0 4px}
+.lead{margin:0 0 16px;color:var(--mute)}
+.ladder{display:flex;flex-wrap:wrap;align-items:end;gap:14px 6px}
+.st{display:grid;justify-items:center;gap:4px;flex:none}
+.st svg,.st .c{display:block}
+.st .c{border-radius:50%}
+.st span{font-size:13px;color:var(--mute);line-height:1.2;text-align:center;white-space:nowrap}
+.arrow{color:var(--mute);align-self:center;font-size:14px;padding-bottom:22px}
+.note{margin-top:18px;font-size:15px;color:var(--mute)}
+.note a{color:inherit}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+ <h1>Merge the Colonies<small>Drop colonies in the jar. Two of a kind fuse into the next one.</small></h1>
+ <div class="stats">
+  <div class="sc"><span id="scoreLbl">Score</span><b id="score">0</b></div>
+  <div class="sc"><span>Best</span><b id="best">0</b></div>
+  <div class="sc"><span>Next</span><canvas id="next" width="80" height="80"></canvas></div>
+ </div>
+</div></header>
+<main>
+ <div class="bar"><div class="seg" role="group" aria-label="Game mode"><button id="mClassic" aria-pressed="true">Classic</button><button id="mNJ" aria-pressed="false">NJ mode</button></div><div class="btns"><button id="shake" class="alt" title="Shake the jar (S)">Shake · 2</button><button id="restart">Restart</button></div></div>
+ <div class="status"><span id="drops"></span><span>Aim, then click or tap to drop. Keys: ← → Space, S to shake.</span></div>
+ <div class="wrap">
+  <canvas id="cv" tabindex="0" aria-label="Game jar"></canvas>
+  <i id="jarProbe" style="position:absolute;width:0;height:0;background:var(--jar)"></i>
+  <div class="load" id="load">Loading the states…</div>
+  <div class="over" id="over"><h2>Jar's full!</h2><p id="op"></p><div><button id="again">Play again</button></div></div>
+ </div>
+ <h3>From Rhode Island to Massachusetts</h3>
+ <p class="lead">Ten of the original colonies in a house order of their own, from little Rhode Island up to mighty Massachusetts. You start dropping only Rhode Island and Pennsylvania; New Jersey, New Hampshire and Maryland join the drop as you build bigger colonies. You get 2 shakes per game, plus one more the first time you reach North Carolina, New York and Massachusetts. In NJ mode it is New Jersey all the way down: no merging, just see how many fit.</p>
+ <div class="ladder" id="ladder"></div>
+ <p class="note">Merge two Massachusetts and they leave the jar for a 100-point bonus. Sizes in the jar are for play, not to scale; areas are total area in square miles from the U.S. Census Bureau. Flags are simplified drawings. State outlines by amCharts via <a href="https://www.npmjs.com/package/@svg-maps/usa">@svg-maps/usa</a>, CC BY-NC 4.0.</p>
+</main>
+<svg id="probe" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<script>
+{
+const S=[
+ ['RI','Rhode Island',1545,'#ef476f','#fff'],
+ ['PA','Pennsylvania',46054,'#22b5c4','#04252a'],
+ ['NJ','New Jersey',8723,'#ff8a3d','#3a1600'],
+ ['NH','New Hampshire',9349,'#9b8cff','#1d1450'],
+ ['MD','Maryland',12406,'#f15bb5','#fff'],
+ ['VA','Virginia',42775,'#3a7bff','#fff'],
+ ['NC','North Carolina',53819,'#2e8b57','#fff'],
+ ['GA','Georgia',59425,'#c8102e','#fff'],
+ ['NY','New York',54555,'#f5b700','#4a2f00'],
+ ['MA','Massachusetts',10554,'#14317a','#fff']
+];
+const R=[16,22,29,37,46,56,67,78,90,122];
+const TRI=R.map((_,i)=>(i+1)*(i+2)/2);
+const W=540,H=740,WALL=12,DANGER=112;
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),over=$('over');
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const SH=[]; // per level: {polys,path,hull,minX,maxX,minY,maxY} or null for circle fallback
+
+function fit(){const dpr=window.devicePixelRatio||1;cv.width=Math.round(cv.clientWidth*dpr);cv.height=Math.round(cv.clientWidth*H/W*dpr)}
+const ro=new ResizeObserver(fit);ro.observe(cv);
+
+/* ---------- turn an SVG path into clean, scaled polygons ---------- */
+function subpaths(d){
+ const parts=d.trim().split(/(?=[Mm])/).filter(s=>s.trim());let start=[0,0];const out=[];
+ for(let p of parts){
+  const m=p.match(/^\s*([Mm])\s*(-?[\d.]+(?:e-?\d+)?)[\s,]*(-?[\d.]+(?:e-?\d+)?)/);if(!m)continue;
+  let x=+m[2],y=+m[3];if(m[1]==='m'&&out.length){x+=start[0];y+=start[1]}
+  start=[x,y];let rest=p.slice(m[0].length);
+  const implicit=/^[\s,]*[-\d.]/.test(rest);
+  out.push(`M${x} ${y}`+(implicit?(m[1]==='m'?' l':' L'):'')+rest);
+ }
+ return out;
+}
+const area=pts=>{let a=0;for(let i=0;i<pts.length;i++){const [x1,y1]=pts[i],[x2,y2]=pts[(i+1)%pts.length];a+=x1*y2-x2*y1}return Math.abs(a)/2};
+function shapeFrom(d,lv){
+ const probe=$('probe'),NS='http://www.w3.org/2000/svg';
+ let polys=subpaths(d).map(sd=>{const el=document.createElementNS(NS,'path');el.setAttribute('d',sd);probe.appendChild(el);
+  const L=el.getTotalLength(),n=Math.max(16,Math.min(700,Math.round(L*3))),pts=[];
+  for(let i=0;i<n;i++){const q=el.getPointAtLength(i*L/n);pts.push([q.x,q.y])}el.remove();return pts});
+ polys=polys.filter(p=>p.length>2).map(p=>({p,a:area(p)})).sort((a,b)=>b.a-a.a);
+ if(!polys.length)return null;
+ const main=polys[0],bx=bbox(main.p),pad=Math.max(bx.w,bx.h)*.12;
+ polys=polys.filter((o,i)=>{if(!i)return true;if(o.a<main.a*.015)return false;const c=bbox(o.p);
+  return c.cx>bx.x0-pad&&c.cx<bx.x1+pad&&c.cy>bx.y0-pad&&c.cy<bx.y1+pad}).map(o=>o.p);
+ const tot=polys.reduce((s,p)=>s+area(p),0);
+ let k=Math.sqrt(Math.PI*R[lv]*R[lv]*.95/tot);
+ const all=bbox(polys.flat());k=Math.min(k,384/all.w,300/all.h);
+ polys=polys.map(p=>p.map(([x,y])=>({x:x*k,y:y*k})));
+ const hull=Matter.Vertices.hull(polys.flat().map(v=>({x:v.x,y:v.y})));
+ let slim=[];for(const v of hull){const l=slim[slim.length-1];if(!l||Math.hypot(v.x-l.x,v.y-l.y)>3)slim.push(v)}
+ if(slim.length>3&&Math.hypot(slim[0].x-slim.at(-1).x,slim[0].y-slim.at(-1).y)<=3)slim.pop();
+ if(slim.length<3)slim=hull;
+ const c=Matter.Vertices.centre(slim);
+ polys=polys.map(p=>p.map(v=>({x:v.x-c.x,y:v.y-c.y})));
+ slim=slim.map(v=>({x:v.x-c.x,y:v.y-c.y}));
+ const path=new Path2D();for(const p of polys){p.forEach((v,i)=>i?path.lineTo(v.x,v.y):path.moveTo(v.x,v.y));path.closePath()}
+ const xs=slim.map(v=>v.x),ys=slim.map(v=>v.y);
+ return {polys,path,hull:slim,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};
+}
+function bbox(p){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const [x,y] of p){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ return {x0,y0,x1,y1,w:x1-x0,h:y1-y0,cx:(x0+x1)/2,cy:(y0+y1)/2}}
+const ext=lv=>SH[lv]||{minX:-R[lv],maxX:R[lv],minY:-R[lv],maxY:R[lv]};
+/* ---------- simplified state flags, drawn on 240x160 ---------- */
+const FW=240,FH=160;
+function star(c,x,y,r,col){c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.42:r;c.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}c.closePath();c.fillStyle=col;c.fill()}
+function ring(c,cx,cy,rad,n,r,col){for(let i=0;i<n;i++){const a=-Math.PI/2+Math.PI*2*i/n;star(c,cx+Math.cos(a)*rad,cy+Math.sin(a)*rad,r,col)}}
+function shieldP(c,x,y,w,h){c.beginPath();c.moveTo(x-w/2,y-h/2);c.lineTo(x+w/2,y-h/2);c.lineTo(x+w/2,y+h*.1);c.quadraticCurveTo(x+w/2,y+h*.4,x,y+h/2);c.quadraticCurveTo(x-w/2,y+h*.4,x-w/2,y+h*.1);c.closePath()}
+function shield(c,x,y,w,h,col){shieldP(c,x,y,w,h);c.fillStyle=col;c.fill()}
+function ell(c,x,y,rx,ry,col){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=col;c.fill()}
+function ribbon(c,x,y,w,col,txt,ink){c.beginPath();c.moveTo(x-w/2,y-8);c.quadraticCurveTo(x,y-2,x+w/2,y-8);c.lineTo(x+w/2,y+7);c.quadraticCurveTo(x,y+13,x-w/2,y+7);c.closePath();c.fillStyle=col;c.fill();
+ if(txt){c.fillStyle=ink;c.font='800 10px Archivo, system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,x,y+2,w-10)}}
+function figure(c,x,y,col){ell(c,x,y-30,6,6,'#e9b48a');c.beginPath();c.moveTo(x,y-24);c.lineTo(x+13,y+34);c.lineTo(x-13,y+34);c.closePath();c.fillStyle=col;c.fill()}
+const FLAG={
+ RI(c){c.fillStyle='#fff';c.fillRect(0,0,FW,FH);ring(c,120,78,60,13,7,'#d9a514');
+  c.strokeStyle='#d9a514';c.lineCap='round';c.lineWidth=7;c.beginPath();c.moveTo(120,44);c.lineTo(120,108);c.moveTo(103,54);c.lineTo(137,54);c.stroke();
+  c.lineWidth=4;c.beginPath();c.arc(120,38,6,0,Math.PI*2);c.stroke();
+  c.lineWidth=6;c.beginPath();c.arc(120,84,26,Math.PI*.2,Math.PI*.8);c.stroke();
+  star(c,97,98,7,'#d9a514');star(c,143,98,7,'#d9a514');
+  ribbon(c,120,124,78,'#1d4f9c','HOPE','#f2c230')},
+ PA(c){c.fillStyle='#002868';c.fillRect(0,0,FW,FH);
+  ell(c,76,82,14,32,'#8b5a2b');ell(c,164,82,14,32,'#8b5a2b');ell(c,82,52,7,9,'#8b5a2b');ell(c,158,52,7,9,'#8b5a2b');
+  shield(c,120,82,58,64,'#e8c766');c.fillStyle='#5b8fd6';c.fillRect(92,68,56,14);c.fillStyle='#c8102e';c.fillRect(92,96,56,6);
+  ell(c,120,42,24,7,'#3b2a1a');ell(c,120,37,6,6,'#3b2a1a');
+  ribbon(c,120,128,120,'#c8102e','VIRTUE · LIBERTY','#f4d58d')},
+ NJ(c){c.fillStyle='#e6c589';c.fillRect(0,0,FW,FH);
+  figure(c,76,86,'#2b55a3');figure(c,164,86,'#2b55a3');
+  shield(c,120,86,52,58,'#2b55a3');c.fillStyle='#f0c040';for(let i=0;i<3;i++)c.fillRect(104+i*13,72,7,16);
+  ell(c,120,50,11,9,'#c9a227');ell(c,120,40,6,5,'#8b6b2a');
+  ribbon(c,120,128,112,'#2b55a3','LIBERTY AND PROSPERITY','#f0c040')},
+ NH(c){c.fillStyle='#002868';c.fillRect(0,0,FW,FH);
+  c.strokeStyle='#5aa83c';c.lineWidth=9;c.setLineDash([7,4]);c.beginPath();c.arc(120,76,50,0,Math.PI*2);c.stroke();c.setLineDash([]);
+  c.save();c.beginPath();c.arc(120,76,42,0,Math.PI*2);c.clip();c.fillStyle='#9cc8ee';c.fillRect(70,30,100,100);c.fillStyle='#2a5f9e';c.fillRect(70,88,100,40);
+  c.fillStyle='#6b3f1f';c.beginPath();c.moveTo(92,86);c.lineTo(148,86);c.lineTo(140,98);c.lineTo(100,98);c.closePath();c.fill();
+  c.fillStyle='#fff';c.fillRect(103,52,14,30);c.fillRect(121,46,16,36);c.restore();
+  c.strokeStyle='#f2d27a';c.lineWidth=4;c.beginPath();c.arc(120,76,42,0,Math.PI*2);c.stroke();
+  for(let i=0;i<9;i++){const a=Math.PI*(.12+.76*i/8);star(c,120+Math.cos(a)*66,76+Math.sin(a)*66,6,'#f2d27a')}},
+ MD(c){const g='#e6b412',k='#111',r='#c8102e',w='#fff';
+  const calvert=(x,y,ww,hh)=>{c.save();c.beginPath();c.rect(x,y,ww,hh);c.clip();
+   for(let i=0;i<6;i++){c.fillStyle=i%2?k:g;c.fillRect(x+i*ww/6,y,ww/6+.6,hh)}
+   const L=Math.hypot(ww,hh),nx=-hh/L*15,ny=ww/L*15;c.beginPath();c.moveTo(x+nx,y+ny);c.lineTo(x-nx,y-ny);c.lineTo(x+ww-nx,y+hh-ny);c.lineTo(x+ww+nx,y+hh+ny);c.closePath();c.clip();
+   for(let i=0;i<6;i++){c.fillStyle=i%2?g:k;c.fillRect(x+i*ww/6,y,ww/6+.6,hh)}c.restore()};
+  const cross=(x,y,ww,hh)=>{const cx=x+ww/2,cy=y+hh/2,q=[[x,y,w],[cx,y,r],[x,cy,r],[cx,cy,w]];
+   for(const [qx,qy,col] of q){c.fillStyle=col;c.fillRect(qx,qy,ww/2+.6,hh/2+.6)}
+   for(const [qx,qy,col] of q){c.save();c.beginPath();c.rect(qx,qy,ww/2,hh/2);c.clip();c.fillStyle=col===w?r:w;
+    c.fillRect(cx-6,y+10,12,hh-20);c.fillRect(x+14,cy-6,ww-28,12);
+    for(const [px,py] of [[cx,y+12],[cx,y+hh-12],[x+16,cy],[x+ww-16,cy]])ell(c,px,py,8,8,c.fillStyle);c.restore()}};
+  calvert(0,0,120,80);cross(120,0,120,80);cross(0,80,120,80);calvert(120,80,120,80)},
+ VA(c){c.fillStyle='#00296b';c.fillRect(0,0,FW,FH);
+  ell(c,120,86,52,52,'#fff');c.strokeStyle='#d0b24a';c.lineWidth=4;c.beginPath();c.arc(120,86,52,0,Math.PI*2);c.stroke();
+  figure(c,116,86,'#3a6fc4');c.strokeStyle='#8a6d1f';c.lineWidth=3;c.beginPath();c.moveTo(134,52);c.lineTo(134,122);c.stroke();
+  ell(c,108,124,22,6,'#7a1c1c');
+  c.fillStyle='#fff';c.font='900 16px Archivo, system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('VIRGINIA',120,20)},
+ NC(c){c.fillStyle='#002868';c.fillRect(0,0,80,FH);c.fillStyle='#bf0a30';c.fillRect(80,0,160,80);c.fillStyle='#fff';c.fillRect(80,80,160,80);
+  star(c,40,80,16,'#fff');c.fillStyle='#e6b412';c.font='900 18px Archivo, system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('N',16,82);c.fillText('C',64,82);
+  c.fillRect(14,40,52,8);c.fillRect(14,114,52,8)},
+ GA(c){const red='#bf0a30';c.fillStyle=red;c.fillRect(0,0,FW,FH);c.fillStyle='#fff';c.fillRect(0,53,FW,54);
+  c.fillStyle='#002868';c.fillRect(0,0,107,107);ring(c,53,50,38,13,5.5,'#fff');
+  c.fillStyle='#e6b412';c.beginPath();c.moveTo(37,64);c.lineTo(37,46);c.arc(53,46,16,Math.PI,0);c.lineTo(69,64);c.closePath();c.fill();
+  c.fillStyle='#fff';for(let i=0;i<3;i++)c.fillRect(42+i*8,46,4,18);
+  c.fillStyle='#e6b412';c.font='800 8px Archivo, system-ui, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('IN GOD WE TRUST',53,98)},
+ NY(c){c.fillStyle='#002f6c';c.fillRect(0,0,FW,FH);
+  figure(c,76,88,'#5b9bd5');figure(c,164,88,'#e6b412');
+  c.save();shieldP(c,120,88,54,60);c.clip();c.fillStyle='#8ec5ff';c.fillRect(90,55,60,70);ell(c,120,74,10,10,'#ffcc33');
+  c.fillStyle='#3e8e41';c.fillRect(90,92,60,40);c.fillStyle='#2a62b8';c.fillRect(90,100,60,7);c.restore();
+  ell(c,120,50,8,8,'#7fa7d9');ell(c,120,40,22,6,'#5a3d1f');
+  ribbon(c,120,132,112,'#fff','EXCELSIOR','#002f6c')},
+ MA(c){c.fillStyle='#fff';c.fillRect(0,0,FW,FH);
+  shield(c,120,88,66,76,'#1f4aa8');
+  ell(c,114,64,5,5,'#e6b412');c.fillStyle='#e6b412';c.fillRect(109,70,10,26);c.fillRect(109,96,4,16);c.fillRect(115,96,4,16);
+  c.strokeStyle='#e6b412';c.lineWidth=2.5;c.beginPath();c.arc(100,84,16,-Math.PI*.45,Math.PI*.45);c.stroke();
+  star(c,138,66,8,'#fff');
+  c.fillStyle='#1f4aa8';c.fillRect(108,38,24,8);c.fillRect(126,26,4,14);
+  ribbon(c,120,138,116,'#1f4aa8','ENSE PETIT','#fff')}
+};
+let FL=[];
+function buildFlags(){FL=S.map(([code,,,bg])=>{const f=document.createElement('canvas');f.width=FW*2;f.height=FH*2;const c=f.getContext('2d');c.scale(2,2);
+ if(FLAG[code])FLAG[code](c);else{c.fillStyle=bg;c.fillRect(0,0,FW,FH)}return f})}
+buildFlags();
+const CP=R.map(r=>{const p=new Path2D();p.arc(0,0,r,0,Math.PI*2);return p});
+
+
+function ladder(){
+ $('ladder').innerHTML=S.map(([c,n,a],i)=>{
+  const s=Math.round(R[i]*.62+16),sh=SH[i],e=ext(i),w=e.maxX-e.minX,h=e.maxY-e.minY,k=Math.max(w/FW,h/FH);
+  const d=sh?sh.polys.map(p=>'M'+p.map(v=>v.x.toFixed(1)+' '+v.y.toFixed(1)).join('L')+'Z').join(''):`M${-R[i]} 0a${R[i]} ${R[i]} 0 1 0 ${2*R[i]} 0a${R[i]} ${R[i]} 0 1 0 ${-2*R[i]} 0Z`;
+  const fx=((e.minX+e.maxX)/2-FW*k/2).toFixed(1),fy=((e.minY+e.maxY)/2-FH*k/2).toFixed(1);
+  const art=`<svg width="${s}" height="${s}" viewBox="${(e.minX-2).toFixed(1)} ${(e.minY-2).toFixed(1)} ${(w+4).toFixed(1)} ${(h+4).toFixed(1)}" role="img" aria-label="${esc(n)} with its flag"><defs><clipPath id="lc${i}"><path d="${d}"/></clipPath></defs><image href="${FL[i].toDataURL('image/png')}" x="${fx}" y="${fy}" width="${(FW*k).toFixed(1)}" height="${(FH*k).toFixed(1)}" clip-path="url(#lc${i})"/><path d="${d}" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="${(1.4*Math.max(w,h)/s).toFixed(2)}"/></svg>`;
+  return (i?'<div class="arrow">›</div>':'')+`<div class="st">${art}<span>${esc(n)}<br>${a.toLocaleString('en-US')}</span></div>`}).join('');
+}
+ladder();
+if(document.fonts)document.fonts.ready.then(()=>{buildFlags();ladder()});
+
+async function loadShapes(){
+ try{
+  const m=await Promise.race([import('https://cdn.jsdelivr.net/npm/@svg-maps/usa@1.1.1/+esm'),new Promise((_,j)=>setTimeout(()=>j('timeout'),9000))]);
+  const data=m.default||m,locs=data.locations||[];
+  S.forEach(([code,name],lv)=>{const l=locs.find(o=>(o.id||'').toLowerCase()===code.toLowerCase())||locs.find(o=>o.name===name);
+   try{SH[lv]=l?shapeFrom(l.path,lv):null}catch(e){SH[lv]=null}});
+  return SH.some(Boolean);
+ }catch(e){return false}
+}
+
+/* ---------- game ---------- */
+if(!window.Matter){$('load').textContent='The physics engine could not load. Check your connection and reload.';}
+else loadShapes().then(ok=>{
+ $('load').remove();ladder();
+if(document.fonts)document.fonts.ready.then(()=>{buildFlags();ladder()});
+ start();
+});
+
+function start(){
+const {Engine,Bodies,Body,Composite,Events}=Matter;
+let walls=[],jarA=0,jarX=0,shakesLeft=2,shakeT=0,shakeCool=0,calmUntil=0,shakeOff=null,mode='classic',top=1,dropMax=1,engine,held,nextLv,aimX=W/2,cool=0,score=0,best=0,overT=0,dead=false,queue=[],toasts=[],danger=false,clock=0;
+const bestKey=()=>mode==='nj'?'njBest':'coloniesBest';
+const loadBest=()=>{try{best=+localStorage.getItem(bestKey())||0}catch(e){best=0}};loadBest();
+const saveBest=()=>{if(score>best){best=score;try{localStorage.setItem(bestKey(),best)}catch(e){}}};
+const opts={restitution:.08,friction:.35,frictionStatic:.6,frictionAir:.006,density:.0012};
+const NJ=2;
+const pick=()=>mode==='nj'?NJ:Math.random()*(dropMax+1)|0;
+const holdY=lv=>Math.max(8-ext(lv).minY,DANGER-8-ext(lv).maxY);
+
+function addPiece(lv,x,y){
+ const sh=SH[lv];
+ const b=sh?Body.create({...opts,position:{x,y},vertices:sh.hull.map(v=>({x:v.x+x,y:v.y+y}))}):Bodies.circle(x,y,R[lv],opts);
+ Body.setPosition(b,{x,y});b.lv=lv;b.born=clock;Composite.add(engine.world,b);return b;
+}
+function onHit(e){
+ for(const p of e.pairs){const a=p.bodyA,b=p.bodyB;
+  if(mode==='nj')return;
+  if(a.lv===undefined||b.lv===undefined||a.lv!==b.lv||a.gone||b.gone)continue;
+  a.gone=b.gone=true;queue.push([a,b]);
+ }
+}
+function reset(){
+ engine=Engine.create();engine.gravity.y=1.1;engine.positionIterations=8;engine.velocityIterations=6;
+ const o={isStatic:true,friction:.5};
+ Composite.add(engine.world,[
+  ...(walls=[Bodies.rectangle(WALL-40,H/2,80,H*3,o),Bodies.rectangle(W-WALL+40,H/2,80,H*3,o),Bodies.rectangle(W/2,H-WALL+40,W*2,80,o)])]);
+ walls.forEach(w=>w.base={x:w.position.x,y:w.position.y});jarA=0;jarX=0;
+ Events.on(engine,'collisionStart',onHit);Events.on(engine,'collisionActive',onHit);
+ shakesLeft=2;shakeT=0;shakeCool=0;calmUntil=0;score=0;overT=0;dead=false;queue=[];toasts=[];cool=0;top=1;dropMax=1;held=pick();nextLv=pick();
+ over.classList.remove('on');ui();
+}
+function clampX(x,lv){const e=ext(lv);return Math.max(WALL-e.minX+1,Math.min(W-WALL-e.maxX-1,x))}
+function drop(){
+ if(dead||cool>0)return;
+ addPiece(held,clampX(aimX,held),holdY(held));
+ if(mode==='nj'){score++;saveBest()}
+ held=nextLv;nextLv=pick();cool=mode==='nj'?280:450;ui();
+}
+function ui(){
+ $('score').textContent=score;$('best').textContent=best;$('scoreLbl').textContent=mode==='nj'?'Jerseys':'Score';
+ $('drops').innerHTML=mode==='nj'?'Dropping: <b>New Jersey</b>, forever':'Dropping: <b>'+S.slice(0,dropMax+1).map(x=>x[0]).join(' · ')+'</b>'+(dropMax<4?' · more unlock as you grow':'');
+ const n=$('next'),c=n.getContext('2d'),e=ext(nextLv),sz=Math.max(e.maxX-e.minX,e.maxY-e.minY),k=68/sz;
+ c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,80,80);c.setTransform(k,0,0,k,40-(e.minX+e.maxX)/2*k,40-(e.minY+e.maxY)/2*k);
+ shape(c,nextLv,1/k);
+}
+function merges(){
+ for(const [a,b] of queue){
+  Composite.remove(engine.world,[a,b]);
+  const x=(a.position.x+b.position.x)/2,y=(a.position.y+b.position.y)/2;
+  if(a.lv<S.length-1){const L=a.lv+1,n=addPiece(L,clampX(x,L),y);n.pop=clock;score+=TRI[L];
+   if(L>top){top=L;dropMax=Math.max(dropMax,Math.min(4,Math.max(1,top-2)));const bonus=mode==='classic'&&(L===6||L===8||L===9);if(bonus)shakesLeft++;
+    if(L>=3)toasts.push({t:clock,x:W/2,y:H*.42,txt:S[L][1]+' reached!',sub:bonus?'+1 shake':'',d:2000})}
+  }
+  else{score+=100;toasts.push({t:clock,x,y,txt:'Double Massachusetts! +100'})}
+ }
+ queue=[];
+ saveBest();
+ ui();
+}
+function gameOver(){dead=true;$('op').textContent=(mode==='nj'?score+' New Jerseys fit in the jar':'Final score '+score)+(score>=best&&score>0?', a new best.':'.');over.classList.add('on');$('again').focus()}
+
+function shape(c,lv,lw){
+ const sh=SH[lv],e=ext(lv),p=sh?sh.path:CP[lv],w=e.maxX-e.minX,h=e.maxY-e.minY,k=Math.max(w/FW,h/FH);
+ c.fillStyle=S[lv][3];c.fill(p);
+ c.save();c.shadowColor='transparent';c.clip(p);c.drawImage(FL[lv],(e.minX+e.maxX)/2-FW*k/2,(e.minY+e.maxY)/2-FH*k/2,FW*k,FH*k);c.restore();
+ c.shadowColor='transparent';c.strokeStyle='rgba(0,0,0,.45)';c.lineWidth=lw;c.lineJoin='round';c.stroke(p);
+}
+function piece(lv,x,y,ang,sc){
+ ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.scale(sc,sc);
+ ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowOffsetY=3;ctx.shadowBlur=4;
+ shape(ctx,lv,1.6/sc);
+ ctx.restore();
+}
+const SHAKE=1000,PIV={x:W/2,y:H*.6};
+function placeJar(a,dx,vel){
+ const c=Math.cos(a),sn=Math.sin(a);
+ for(const w of walls){const bx=w.base.x-PIV.x,by=w.base.y-PIV.y;
+  Body.setPosition(w,{x:PIV.x+dx+bx*c-by*sn,y:PIV.y+bx*sn+by*c},vel);Body.setAngle(w,a,vel)}
+ jarA=a;jarX=dx;
+}
+function shake(){
+ if(dead||shakeCool>0||shakesLeft<=0)return;
+ shakesLeft--;shakeT=SHAKE;shakeCool=SHAKE+200;calmUntil=clock+SHAKE+1800;
+ for(const b of Composite.allBodies(engine.world))if(b.lv!==undefined)Body.setVelocity(b,{x:b.velocity.x,y:b.velocity.y-2-Math.random()*2});
+}
+function stepShake(){
+ if(shakeT<=0)return;shakeT-=STEP;
+ if(shakeT<=0){shakeT=0;placeJar(0,0,false);
+  for(const w of walls){Body.setVelocity(w,{x:0,y:0});Body.setAngularVelocity(w,0);w.positionPrev.x=w.position.x;w.positionPrev.y=w.position.y;w.anglePrev=w.angle}
+  return}
+ const t=1-shakeT/SHAKE,env=Math.sin(Math.PI*t);
+ placeJar(.16*Math.sin(2*Math.PI*2.5*t)*env,18*Math.sin(2*Math.PI*3.5*t)*env,true);
+}
+function draw(){
+ const k=cv.width/W;ctx.setTransform(k,0,0,k,0,0);
+ ctx.fillStyle=getComputedStyle(cv).backgroundColor;ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.translate(PIV.x+jarX,PIV.y);ctx.rotate(jarA);ctx.translate(-PIV.x,-PIV.y);
+ ctx.fillStyle=getComputedStyle($('jarProbe')).backgroundColor||'#fdf3dc';
+ ctx.beginPath();ctx.roundRect(WALL,DANGER-24,W-2*WALL,H-WALL-(DANGER-24),[0,0,12,12]);ctx.fill();
+ ctx.setLineDash([8,8]);ctx.lineWidth=2;ctx.strokeStyle=danger?(clock/200%2<1?'#e11d48':'rgba(225,29,72,.35)'):'rgba(178,34,52,.35)';
+ ctx.beginPath();ctx.moveTo(WALL,DANGER);ctx.lineTo(W-WALL,DANGER);ctx.stroke();ctx.setLineDash([]);
+ ctx.restore();
+ if(!dead){const x=clampX(aimX,held),y=holdY(held);
+  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y+ext(held).maxY);ctx.lineTo(x,H-WALL);ctx.stroke();
+  piece(held,x,y,0,cool>0?Math.max(.4,1-cool/450):1);}
+ for(const b of Composite.allBodies(engine.world)){if(b.lv===undefined)continue;
+  const p=b.pop!==undefined?Math.min(1,.7+(clock-b.pop)/500):1;piece(b.lv,b.position.x,b.position.y,b.angle,p)}
+ toasts=toasts.filter(t=>clock-t.t<(t.d||1100));
+ for(const t of toasts){const D=t.d||1100,a=Math.min(1,(1-(clock-t.t)/D)*2),tx=Math.max(100,Math.min(W-100,t.x)),ty=t.y-30-(clock-t.t)/D*30;
+  ctx.globalAlpha=a;ctx.textAlign='center';ctx.lineWidth=5;ctx.strokeStyle='#0b2a6b';ctx.fillStyle='#fff';
+  ctx.font='900 24px Archivo, system-ui, sans-serif';ctx.strokeText(t.txt,tx,ty);ctx.fillText(t.txt,tx,ty);
+  if(t.sub){ctx.font='800 17px Archivo, system-ui, sans-serif';ctx.strokeText(t.sub,tx,ty+26);ctx.fillText(t.sub,tx,ty+26)}
+  ctx.globalAlpha=1}
+}
+let last=performance.now(),acc=0;const STEP=1000/60;
+function frame(now){
+ acc+=Math.min(100,now-last);last=now;
+ while(acc>=STEP){
+  if(!dead){Engine.update(engine,STEP);clock+=STEP;if(queue.length)merges();cool=Math.max(0,cool-STEP);
+   stepShake();shakeCool=Math.max(0,shakeCool-STEP);
+   danger=false;for(const b of Composite.allBodies(engine.world))if(b.lv!==undefined&&clock-b.born>1200&&b.bounds.min.y<DANGER){danger=true;break}
+   overT=danger&&clock>calmUntil?overT+STEP:0;if(overT>2000)gameOver();}
+  else clock+=STEP;
+  acc-=STEP;
+ }
+ const off=(dead||shakeCool>0||shakesLeft<=0)+'|'+shakesLeft;if(off!==shakeOff){shakeOff=off;const sb=$('shake');sb.disabled=dead||shakeCool>0||shakesLeft<=0;sb.textContent=shakesLeft?'Shake · '+shakesLeft:'No shakes left'}
+ draw();requestAnimationFrame(frame);
+}
+const toX=e=>{const r=cv.getBoundingClientRect();return (e.clientX-r.left)/r.width*W};
+cv.addEventListener('pointermove',e=>{aimX=toX(e)});
+cv.addEventListener('pointerdown',e=>{aimX=toX(e);cv.focus({preventScroll:true})});
+cv.addEventListener('pointerup',e=>{aimX=toX(e);drop()});
+document.addEventListener('keydown',e=>{
+ if(dead||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='ArrowLeft'){aimX=clampX(aimX,held)-14;e.preventDefault()}
+ else if(e.key==='ArrowRight'){aimX=clampX(aimX,held)+14;e.preventDefault()}
+ else if(e.key==='s'||e.key==='S'){shake();e.preventDefault()}
+ else if((e.key===' '||e.key==='ArrowDown')&&e.target.tagName!=='BUTTON'){drop();e.preventDefault()}
+});
+function setMode(m){mode=m;$('mClassic').setAttribute('aria-pressed',m==='classic');$('mNJ').setAttribute('aria-pressed',m==='nj');
+ over.querySelector('h2').textContent=m==='nj'?'Jersey overload!':"Jar's full!";loadBest();reset();cv.focus({preventScroll:true})}
+$('mClassic').onclick=()=>setMode('classic');$('mNJ').onclick=()=>setMode('nj');
+$('shake').onclick=()=>{shake();cv.focus({preventScroll:true})};
+$('restart').onclick=reset;$('again').onclick=reset;
+reset();requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
