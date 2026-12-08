@@ -190,7 +190,7 @@ const isWall=b=>!!(b&&(b.isWall||(b.parent&&b.parent.isWall)));
 if(Matter.Pair&&Matter.Pair.update&&!Matter.Pair._grip){const pu=Matter.Pair.update;
  Matter.Pair.update=function(pair,...r){pu.call(this,pair,...r);if(mode!=='rage'&&(isWall(pair.bodyA)||isWall(pair.bodyB))){pair.friction=1;pair.frictionStatic=10}};Matter.Pair._grip=true}
 const AIR_MS=1000;let lastDrop=null;
-let winAt=0,paused=false,forcedNY=0,walls=[],jarA=0,jarX=0,shakesLeft=2,shakeT=0,shakeCool=0,calmUntil=0,shakeOff=null,mode='classic',top=1,dropMax=1,engine,held,nextLv,aimX=W/2,cool=0,score=0,best=0,overT=0,dead=false,queue=[],toasts=[],danger=false,clock=0;
+let pend=[],jolt=0,winAt=0,paused=false,forcedNY=0,walls=[],jarA=0,jarX=0,shakesLeft=2,shakeT=0,shakeCool=0,calmUntil=0,shakeOff=null,mode='classic',top=1,dropMax=1,engine,held,nextLv,aimX=W/2,cool=0,score=0,best=0,overT=0,dead=false,queue=[],toasts=[],danger=false,clock=0;
 const bestKey=()=>mode==='nj'?'njBest':mode==='rage'?'rageBest':'coloniesBest';
 const loadBest=()=>{try{best=+localStorage.getItem(bestKey())||0}catch(e){best=0}};loadBest();
 const saveBest=()=>{if(score>best){best=score;try{localStorage.setItem(bestKey(),best)}catch(e){}}};
@@ -204,7 +204,8 @@ const holdY=lv=>Math.max(8-ext(lv).minY,DANGER-8-ext(lv).maxY);
 
 function addPiece(lv,x,y){
  const sh=SH[lv];
- const opts=mode==='rage'?rage:calm;
+ // rage mode: weight goes DOWN as states get bigger (mass ~ 1/R^1.25), so little states shove big ones around
+ const opts=mode==='rage'?{...rage,density:.0012*Math.pow(41/R[lv],3.25)}:calm;
  const b=sh?Body.create({...opts,position:{x,y},vertices:sh.hull.map(v=>({x:v.x+x,y:v.y+y}))}):Bodies.circle(x,y,R[lv],opts);
  Body.setPosition(b,{x,y});b.lv=lv;b.born=clock;Composite.add(engine.world,b);return b;
 }
@@ -215,7 +216,8 @@ function onHit(e){
   if(b.air&&(a.lv!==undefined||a.isFloor))b.air=false;
   if(mode==='nj')continue;
   if(a.lv===undefined||b.lv===undefined||a.lv!==b.lv||a.gone||b.gone||a.lv===S.length-1)continue;
-  a.gone=b.gone=true;queue.push([a,b]);
+  a.gone=b.gone=true;
+  if(mode==='rage'){slam(a,b);pend.push({a,b,t:clock+90})}else queue.push([a,b]);
  }
 }
 const canDrop=()=>!dead&&!paused&&cool<=0&&!(lastDrop&&lastDrop.air&&!lastDrop.gone&&clock-lastDrop.born<AIR_MS);
@@ -226,7 +228,7 @@ function reset(){
   ...(walls=[Bodies.rectangle(WALL-40,H/2,80,H*3,o),Bodies.rectangle(W-WALL+40,H/2,80,H*3,o),Bodies.rectangle(W/2,H-WALL+40,W*2,80,o)])]);
  walls.forEach(w=>w.base={x:w.position.x,y:w.position.y});walls[0].isWall=walls[1].isWall=true;walls[2].isFloor=true;jarA=0;jarX=0;
  Events.on(engine,'collisionStart',onHit);Events.on(engine,'collisionActive',onHit);lastDrop=null;
- winAt=0;forcedNY=0;paused=false;$('pw').hidden=true;shakesLeft=2;shakeT=0;shakeCool=0;calmUntil=0;score=0;overT=0;dead=false;queue=[];toasts=[];cool=0;top=1;dropMax=1;held=pick();nextLv=pick();
+ pend=[];jolt=0;winAt=0;forcedNY=0;paused=false;$('pw').hidden=true;shakesLeft=2;shakeT=0;shakeCool=0;calmUntil=0;score=0;overT=0;dead=false;queue=[];toasts=[];cool=0;top=1;dropMax=1;held=pick();nextLv=pick();
  over.classList.remove('on');ui();
 }
 function clampX(x,lv){const e=ext(lv);return Math.max(WALL-e.minX+1,Math.min(W-WALL-e.maxX-1,x))}
@@ -242,11 +244,28 @@ function ui(){
  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,N,N);c.setTransform(k,0,0,k,N/2-(e.minX+e.maxX)/2*k,N/2-(e.minY+e.maxY)/2*k);
  shape(c,nextLv,1/k);
 }
+function slam(a,b){
+ const dx=b.position.x-a.position.x,dy=b.position.y-a.position.y,d=Math.hypot(dx,dy)||1,nx=dx/d,ny=dy/d;
+ Body.setVelocity(a,{x:nx*8,y:ny*8});Body.setVelocity(b,{x:-nx*8,y:-ny*8});
+}
+// rage: every merge sets off a blast that flings nearby states; lighter (bigger) ones fly further
+function blast(x,y,L,n){
+ const rad=R[L]*4.2,K=10+L*1.6;
+ for(const b of Composite.allBodies(engine.world)){if(b.lv===undefined||b===n||b.gone)continue;
+  let dx=b.position.x-x,dy=b.position.y-y;const d=Math.hypot(dx,dy);if(d>rad)continue;
+  if(d<1){dx=Math.random()-.5;dy=-1}const m=Math.hypot(dx,dy),f=K*(1-d/rad)*(.8+Math.random()*.4)*Math.min(3,Math.max(.4,n.mass/b.mass));
+  const vx=b.velocity.x+dx/m*f,vy=b.velocity.y+dy/m*f-f*.35,sc=Math.min(1,27/Math.max(Math.hypot(vx,vy),1e-6)); // cap speed so nothing tunnels through walls
+  Body.setVelocity(b,{x:vx*sc,y:vy*sc});
+  Body.setAngularVelocity(b,b.angularVelocity+(Math.random()-.5)*.25)}
+ Body.setVelocity(n,{x:(Math.random()-.5)*5,y:-3-Math.random()*3});Body.setAngularVelocity(n,(Math.random()-.5)*.35);
+ calmUntil=Math.max(calmUntil,clock+1500);
+ jolt=Math.max(jolt,Math.min(12,3+L));
+}
 function merges(){
  for(const [a,b] of queue){
   Composite.remove(engine.world,[a,b]);
   const x=(a.position.x+b.position.x)/2,y=(a.position.y+b.position.y)/2;
-  if(a.lv<S.length-1){const L=a.lv+1,n=addPiece(L,clampX(x,L),y);n.pop=clock;score+=TRI[L];
+  if(a.lv<S.length-1){const L=a.lv+1,n=addPiece(L,clampX(x,L),y);n.pop=clock;score+=TRI[L];if(mode==='rage')blast(x,y,L,n);
    const first=L>top;if(first){top=L;dropMax=Math.max(dropMax,Math.min(4,Math.max(1,top-2)))}
    const bonus=mode!=='nj'&&((first&&L===6)||L>=8);if(bonus)shakesLeft++;
    if(first&&L>=3)toasts.push({t:clock,x:W/2,y:H*.42,txt:S[L][1]+' reached!',sub:bonus?'+1 shake':'',d:2000});
@@ -294,8 +313,9 @@ function stepShake(){
  const t=1-shakeT/SHAKE,env=Math.sin(Math.PI*t);
  placeJar(.16*Math.sin(2*Math.PI*2.5*t)*env,18*Math.sin(2*Math.PI*3.5*t)*env,true);
 }
+const RMQ=matchMedia('(prefers-reduced-motion: reduce)');
 function draw(){
- const k=cv.width/W;ctx.setTransform(k,0,0,k,0,0);
+ const k=cv.width/W,jx=jolt>.3&&!RMQ.matches?(Math.random()-.5)*jolt:0,jy=jolt>.3&&!RMQ.matches?(Math.random()-.5)*jolt:0;ctx.setTransform(k,0,0,k,jx*k,jy*k);
  ctx.fillStyle=getComputedStyle(cv).backgroundColor;ctx.fillRect(0,0,W,H);
  ctx.save();ctx.translate(PIV.x+jarX,PIV.y);ctx.rotate(jarA);ctx.translate(-PIV.x,-PIV.y);
  ctx.fillStyle=getComputedStyle($('jarProbe')).backgroundColor||'#fdf3dc';
@@ -320,7 +340,7 @@ function frame(now){
  acc+=Math.min(100,now-last);last=now;
  while(acc>=STEP){
   if(paused){}
-  else if(!dead){Engine.update(engine,STEP);clock+=STEP;if(queue.length)merges();cool=Math.max(0,cool-STEP);
+  else if(!dead){Engine.update(engine,STEP);clock+=STEP;if(pend.length){pend=pend.filter(p=>{if(clock>=p.t){queue.push([p.a,p.b]);return false}return true})}if(queue.length)merges();jolt*=.88;cool=Math.max(0,cool-STEP);
    stepShake();shakeCool=Math.max(0,shakeCool-STEP);
    danger=false;for(const b of Composite.allBodies(engine.world))if(b.lv!==undefined&&clock-b.born>1200&&b.bounds.min.y<DANGER){danger=true;break}
    overT=danger&&clock>calmUntil?overT+STEP:0;if(winAt&&clock>=winAt){winAt=0;win()}else if(overT>2000)gameOver();}
